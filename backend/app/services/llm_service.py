@@ -19,6 +19,10 @@ Top similar tickets context:
 """
 
 
+class LLMServiceError(RuntimeError):
+    pass
+
+
 class LLMService:
     def __init__(self) -> None:
         self.settings = get_settings()
@@ -66,6 +70,9 @@ class LLMService:
 
     def _openai(self, prompt: str) -> dict:
         s = self.settings
+        if not s.openai_api_key:
+            raise LLMServiceError("OPENAI_API_KEY is required when LLM_PROVIDER=openai")
+
         url = "https://api.openai.com/v1/chat/completions"
         headers = {"Authorization": f"Bearer {s.openai_api_key}", "Content-Type": "application/json"}
         payload = {
@@ -75,9 +82,13 @@ class LLMService:
             "temperature": 0.2,
         }
         r = requests.post(url, headers=headers, json=payload, timeout=25)
-        r.raise_for_status()
+        if not r.ok:
+            raise LLMServiceError(f"OpenAI request failed: {r.status_code} {r.text[:500]}")
         content = r.json()["choices"][0]["message"]["content"]
-        return json.loads(content)
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError as exc:
+            raise LLMServiceError(f"OpenAI returned non-JSON content: {content[:500]}") from exc
 
     def _ollama(self, prompt: str) -> dict:
         s = self.settings
@@ -86,8 +97,13 @@ class LLMService:
             json={"model": s.ollama_model, "prompt": prompt, "stream": False, "format": "json"},
             timeout=25,
         )
-        r.raise_for_status()
-        return json.loads(r.json()["response"])
+        if not r.ok:
+            raise LLMServiceError(f"Ollama request failed: {r.status_code} {r.text[:500]}")
+        content = r.json().get("response", "")
+        try:
+            return json.loads(content)
+        except json.JSONDecodeError as exc:
+            raise LLMServiceError(f"Ollama returned non-JSON content: {content[:500]}") from exc
 
     def generate(self, issue: str, context: list[dict]) -> dict:
         prompt = PROMPT_TEMPLATE.format(issue=issue, context=json.dumps(context, ensure_ascii=True))
@@ -96,4 +112,8 @@ class LLMService:
             return self._openai(prompt)
         if provider == "ollama":
             return self._ollama(prompt)
-        return self._mock(issue, context)
+        if provider == "mock":
+            return self._mock(issue, context)
+        if provider == "openai":
+            raise LLMServiceError("OPENAI_API_KEY is required when LLM_PROVIDER=openai")
+        raise LLMServiceError("LLM_PROVIDER must be one of: openai, ollama, mock")

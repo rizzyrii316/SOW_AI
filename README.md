@@ -21,7 +21,25 @@ pip install -r requirements.txt
 ```powershell
 copy .env.example .env
 ```
-Update `.env` values.
+Update `.env` values. Real LLM recommendations are enabled by default with Ollama:
+```env
+LLM_PROVIDER=ollama
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=llama3.1:8b
+```
+
+Start Ollama and pull the model before running the API:
+```powershell
+ollama pull llama3.1:8b
+ollama serve
+```
+
+To use OpenAI instead:
+```env
+LLM_PROVIDER=openai
+OPENAI_API_KEY=your-openai-api-key
+OPENAI_MODEL=gpt-4o-mini
+```
 
 3. Build initial index:
 ```powershell
@@ -37,4 +55,4 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 - `servicenow/server/*`
 - `servicenow/workspace/*`
 
-See [Deployment Guide](C:\Users\asus\OneDrive\Documents\Dummy sow tickets\docs\deployment.md) and [Architecture](C:\Users\asus\OneDrive\Documents\Dummy sow tickets\docs\architecture.md).
+See `docs/deployment.md` and `docs/architecture.md`.

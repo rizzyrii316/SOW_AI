@@ -16,6 +16,18 @@
 ## 2. Backend deploy
 - Install dependencies in `backend/`.
 - Configure `.env`.
+- Choose a real LLM provider:
+```env
+LLM_PROVIDER=ollama
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=llama3.1:8b
+```
+or:
+```env
+LLM_PROVIDER=openai
+OPENAI_API_KEY=your-openai-api-key
+OPENAI_MODEL=gpt-4o-mini
+```
 - Run first full indexing job:
 ```powershell
 python .\scripts\index_closed_tickets.py --full

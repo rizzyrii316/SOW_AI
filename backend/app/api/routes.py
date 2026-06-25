@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Header, HTTPException
 from app.core.config import get_settings
 from app.models.schemas import FeedbackRequest, RecommendationRequest, RecommendationResponse
+from app.services.llm_service import LLMServiceError
 from app.services.recommendation_engine import RecommendationEngine
 from app.services.servicenow_client import ServiceNowClient
 
@@ -17,12 +18,16 @@ def guard_api_key(x_api_key: str = Header(default="")) -> None:
 
 @router.get("/health")
 def health() -> dict:
-    return {"status": "ok"}
+    settings = get_settings()
+    return {"status": "ok", "llm_provider": settings.llm_provider}
 
 
 @router.post("/recommend", response_model=RecommendationResponse, dependencies=[Depends(guard_api_key)])
 def recommend(payload: RecommendationRequest) -> RecommendationResponse:
-    return engine.recommend(payload)
+    try:
+        return engine.recommend(payload)
+    except LLMServiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @router.post("/feedback", dependencies=[Depends(guard_api_key)])
