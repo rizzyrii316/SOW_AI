@@ -1,0 +1,43 @@
+# Deployment Steps
+
+## 1. ServiceNow prep
+- Create integration user with least privilege:
+  - read on `interaction`, `incident`
+  - create on `u_ai_recommendation_feedback` (or chosen feedback table)
+- Create system properties:
+  - `x_company.ai_reco.endpoint`
+  - `x_company.ai_reco.api_key`
+- Import Script Includes from:
+  - `servicenow/server/ScriptInclude_SOWAIRecommendationAPI.js`
+  - `servicenow/server/ScriptInclude_SOWAIRecoAjax.js`
+- Add workspace client script:
+  - `servicenow/workspace/ClientScript_InteractionLiveRecommendations.js`
+
+## 2. Backend deploy
+- Install dependencies in `backend/`.
+- Configure `.env`.
+- Run first full indexing job:
+```powershell
+python .\scripts\index_closed_tickets.py --full
+```
+- Start API:
+```powershell
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+## 3. Performance targets
+- Keep `TOP_K=5`.
+- Use `all-MiniLM-L6-v2` for low-latency embeddings.
+- Schedule incremental indexing every 10-30 min.
+- Enable warm process and in-memory cache.
+
+## 4. Security
+- Never embed credentials in client script.
+- Rotate API key and ServiceNow password/token.
+- Restrict backend ingress to ServiceNow egress IPs/VPN.
+- Enable TLS and secret manager for credentials.
+
+## 5. Incremental indexing pattern
+- Persist last successful `sys_updated_on`.
+- Query only updated closed tickets since checkpoint.
+- Upsert by deterministic record hash.
