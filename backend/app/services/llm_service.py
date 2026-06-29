@@ -7,9 +7,18 @@ from app.core.config import get_settings
 PROMPT_TEMPLATE = """
 You are an enterprise ITSM assistant for ServiceNow.
 Use only the provided context to generate recommendations.
-Return strict JSON keys:
-incident_summary, historical_resolutions, recommended_steps,
-suggested_resolution_notes, suggested_resolution_code, possible_assignment_group.
+Return one compact JSON object only. Do not include markdown.
+Use exactly these keys and value types:
+{{
+  "incident_summary": "one short string",
+  "historical_resolutions": ["up to three short strings"],
+  "recommended_steps": ["three to five short action strings"],
+  "suggested_resolution_notes": "one short closure note string",
+  "suggested_resolution_code": "one short string",
+  "possible_assignment_group": "one short string"
+}}
+Do not copy ticket objects into the response.
+Keep the full JSON under 1800 characters.
 
 Current issue:
 {issue}
@@ -26,6 +35,52 @@ class LLMServiceError(RuntimeError):
 class LLMService:
     def __init__(self) -> None:
         self.settings = get_settings()
+
+    def _clip(self, value: object, limit: int) -> str:
+        text = str(value or "").strip()
+        return text[:limit]
+
+    def _compact_context(self, context: list[dict]) -> list[dict]:
+        compact: list[dict] = []
+        for item in context[:3]:
+            compact.append(
+                {
+                    "number": self._clip(item.get("number"), 40),
+                    "short_description": self._clip(item.get("short_description"), 160),
+                    "issue_description": self._clip(item.get("issue_description"), 320),
+                    "resolution_notes": self._clip(item.get("resolution_notes"), 420),
+                    "resolution_code": self._clip(item.get("resolution_code"), 80),
+                    "assigned_to": self._clip(item.get("assigned_to"), 120),
+                    "category": self._clip(item.get("category"), 80),
+                    "subcategory": self._clip(item.get("subcategory"), 80),
+                    "score": item.get("score"),
+                }
+            )
+        return compact
+
+    def _as_text(self, value: object) -> str:
+        if isinstance(value, str):
+            return value.strip()
+        if value is None:
+            return ""
+        if isinstance(value, (dict, list)):
+            return json.dumps(value, ensure_ascii=True)[:500]
+        return str(value).strip()
+
+    def _as_text_list(self, value: object) -> list[str]:
+        if not isinstance(value, list):
+            return []
+        return [self._as_text(item) for item in value if self._as_text(item)]
+
+    def _normalize_payload(self, payload: dict) -> dict:
+        return {
+            "incident_summary": self._as_text(payload.get("incident_summary")),
+            "historical_resolutions": self._as_text_list(payload.get("historical_resolutions"))[:3],
+            "recommended_steps": self._as_text_list(payload.get("recommended_steps"))[:5],
+            "suggested_resolution_notes": self._as_text(payload.get("suggested_resolution_notes")),
+            "suggested_resolution_code": self._as_text(payload.get("suggested_resolution_code")),
+            "possible_assignment_group": self._as_text(payload.get("possible_assignment_group")),
+        }
 
     def _mock(self, issue: str, context: list[dict]) -> dict:
         resolutions = [c.get("resolution_notes", "") for c in context if c.get("resolution_notes")]
@@ -81,32 +136,45 @@ class LLMService:
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.2,
         }
-        r = requests.post(url, headers=headers, json=payload, timeout=25)
+        try:
+            r = requests.post(url, headers=headers, json=payload, timeout=s.llm_timeout_seconds)
+        except requests.RequestException as exc:
+            raise LLMServiceError(f"OpenAI request failed: {exc}") from exc
         if not r.ok:
             raise LLMServiceError(f"OpenAI request failed: {r.status_code} {r.text[:500]}")
         content = r.json()["choices"][0]["message"]["content"]
         try:
-            return json.loads(content)
+            return self._normalize_payload(json.loads(content))
         except json.JSONDecodeError as exc:
             raise LLMServiceError(f"OpenAI returned non-JSON content: {content[:500]}") from exc
 
     def _ollama(self, prompt: str) -> dict:
         s = self.settings
-        r = requests.post(
-            f"{s.ollama_base_url}/api/generate",
-            json={"model": s.ollama_model, "prompt": prompt, "stream": False, "format": "json"},
-            timeout=25,
-        )
+        try:
+            r = requests.post(
+                f"{s.ollama_base_url}/api/generate",
+                json={
+                    "model": s.ollama_model,
+                    "prompt": prompt,
+                    "stream": False,
+                    "format": "json",
+                    "options": {"temperature": 0.2, "num_predict": 700},
+                },
+                timeout=s.llm_timeout_seconds,
+            )
+        except requests.RequestException as exc:
+            raise LLMServiceError(f"Ollama request failed: {exc}") from exc
         if not r.ok:
             raise LLMServiceError(f"Ollama request failed: {r.status_code} {r.text[:500]}")
         content = r.json().get("response", "")
         try:
-            return json.loads(content)
+            return self._normalize_payload(json.loads(content))
         except json.JSONDecodeError as exc:
             raise LLMServiceError(f"Ollama returned non-JSON content: {content[:500]}") from exc
 
     def generate(self, issue: str, context: list[dict]) -> dict:
-        prompt = PROMPT_TEMPLATE.format(issue=issue, context=json.dumps(context, ensure_ascii=True))
+        compact_context = self._compact_context(context)
+        prompt = PROMPT_TEMPLATE.format(issue=issue, context=json.dumps(compact_context, ensure_ascii=True))
         provider = self.settings.llm_provider.lower()
         if provider == "openai" and self.settings.openai_api_key:
             return self._openai(prompt)

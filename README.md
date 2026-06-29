@@ -24,13 +24,14 @@ copy .env.example .env
 Update `.env` values. Real LLM recommendations are enabled by default with Ollama:
 ```env
 LLM_PROVIDER=ollama
+LLM_TIMEOUT_SECONDS=180
 OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.1:8b
+OLLAMA_MODEL=phi3:mini
 ```
 
 Start Ollama and pull the model before running the API:
 ```powershell
-ollama pull llama3.1:8b
+ollama pull phi3:mini
 ollama serve
 ```
 

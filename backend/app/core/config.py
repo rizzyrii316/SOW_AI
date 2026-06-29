@@ -22,10 +22,11 @@ class Settings(BaseSettings):
     vector_collection: str = "ticket_knowledge"
 
     llm_provider: str = "ollama"
+    llm_timeout_seconds: int = 180
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
     ollama_base_url: str = "http://localhost:11434"
-    ollama_model: str = "llama3.1:8b"
+    ollama_model: str = "phi3:mini"
 
     top_k: int = 5
     cache_ttl_seconds: int = 120
