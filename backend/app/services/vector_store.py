@@ -19,9 +19,14 @@ class VectorStore:
     def upsert(self, ids: list[str], embeddings: list[list[float]], metadatas: list[dict[str, Any]], documents: list[str]) -> None:
         self.collection.upsert(ids=ids, embeddings=embeddings, metadatas=metadatas, documents=documents)
 
-    def query(self, query_embedding: list[float], top_k: int) -> dict[str, Any]:
+    def query(self, query_embedding: list[float], top_k: int, where: dict[str, Any] | None = None) -> dict[str, Any]:
+        query_args: dict[str, Any] = {
+            "query_embeddings": [query_embedding],
+            "n_results": top_k,
+            "include": ["metadatas", "documents", "distances"],
+        }
+        if where:
+            query_args["where"] = where
         return self.collection.query(
-            query_embeddings=[query_embedding],
-            n_results=top_k,
-            include=["metadatas", "documents", "distances"],
+            **query_args
         )

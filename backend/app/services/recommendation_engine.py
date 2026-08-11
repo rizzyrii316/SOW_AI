@@ -1,5 +1,6 @@
 from __future__ import annotations
 import hashlib
+from urllib.parse import urlparse
 from cachetools import TTLCache
 from app.core.config import get_settings
 from app.models.schemas import RecommendationRequest, RecommendationResponse, SimilarIncident
@@ -24,13 +25,17 @@ class RecommendationEngine:
         # cosine distance in [0,2] => transform to percentage-like confidence
         return round(max(0.0, min(1.0, 1.0 - (top / 2.0))), 3)
 
+    def _source_instance(self) -> str:
+        return urlparse(self.settings.sn_instance_url).netloc.lower()
+
     def recommend(self, req: RecommendationRequest) -> RecommendationResponse:
-        cache_key = hashlib.sha256(req.issue_description.strip().lower().encode("utf-8")).hexdigest()
+        cache_key_basis = f"{self._source_instance()}:{req.issue_description.strip().lower()}"
+        cache_key = hashlib.sha256(cache_key_basis.encode("utf-8")).hexdigest()
         if cache_key in self.cache:
             return self.cache[cache_key]
 
         vec = self.emb.embed(req.issue_description)
-        raw = self.store.query(vec, self.settings.top_k)
+        raw = self.store.query(vec, self.settings.top_k, where={"source_instance": self._source_instance()})
         metadatas = raw.get("metadatas", [[]])[0]
         distances = raw.get("distances", [[]])[0]
 

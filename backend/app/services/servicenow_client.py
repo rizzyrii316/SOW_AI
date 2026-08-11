@@ -12,6 +12,12 @@ class ServiceNowClient:
         self.session.auth = (s.sn_username, s.sn_password)
         self.session.headers.update({"Accept": "application/json", "Content-Type": "application/json"})
 
+    def _raise_for_status(self, response: requests.Response, action: str) -> None:
+        if response.ok:
+            return
+        detail = response.text[:500] if response.text else response.reason
+        raise RuntimeError(f"ServiceNow {action} failed for {self.base}: {response.status_code} {detail}")
+
     def get_closed_records(self, table: str, fields: str, limit: int, offset: int = 0) -> list[dict[str, Any]]:
         q = "state=closed_complete^ORstate=closed^ORincident_state=7"
         r = self.session.get(
@@ -24,10 +30,10 @@ class ServiceNowClient:
             },
             timeout=30,
         )
-        r.raise_for_status()
+        self._raise_for_status(r, f"read from {table}")
         return r.json().get("result", [])
 
     def insert_feedback(self, table: str, payload: dict[str, Any]) -> dict[str, Any]:
         r = self.session.post(f"{self.base}/api/now/table/{table}", json=payload, timeout=20)
-        r.raise_for_status()
+        self._raise_for_status(r, f"write to {table}")
         return r.json()

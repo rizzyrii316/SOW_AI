@@ -1,10 +1,20 @@
 from __future__ import annotations
 import argparse
 import hashlib
+import sys
+from pathlib import Path
+from urllib.parse import urlparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from app.core.config import get_settings
 from app.services.embeddings import EmbeddingService
 from app.services.servicenow_client import ServiceNowClient
 from app.services.vector_store import VectorStore
+
+
+def source_instance() -> str:
+    return urlparse(get_settings().sn_instance_url).netloc.lower()
 
 
 def normalize_text(rec: dict) -> str:
@@ -12,7 +22,7 @@ def normalize_text(rec: dict) -> str:
         [
             str(rec.get("short_description", "") or ""),
             str(rec.get("u_issue_description", "") or rec.get("description", "") or ""),
-            str(rec.get("u_resoluton_notes", "") or rec.get("close_notes", "") or ""),
+            str(rec.get("u_resolution_notes", "") or rec.get("u_resoluton_notes", "") or rec.get("close_notes", "") or ""),
             str(rec.get("work_notes", "") or ""),
         ]
     )
@@ -29,12 +39,13 @@ def to_metadata(table: str, rec: dict) -> dict:
         return str(v)
 
     return {
+        "source_instance": source_instance(),
         "table": scalar(table),
         "sys_id": scalar(rec.get("sys_id", "")),
         "number": scalar(rec.get("number", "")),
         "short_description": scalar(rec.get("short_description", "")),
         "issue_description": scalar(rec.get("u_issue_description", "") or rec.get("description", "")),
-        "resolution_notes": scalar(rec.get("u_resoluton_notes", "") or rec.get("close_notes", "")),
+        "resolution_notes": scalar(rec.get("u_resolution_notes", "") or rec.get("u_resoluton_notes", "") or rec.get("close_notes", "")),
         "resolution_code": scalar(rec.get("u_resolution_code", "") or rec.get("close_code", "")),
         "work_notes": scalar(rec.get("work_notes", "")),
         "category": scalar(rec.get("category", "")),
@@ -58,7 +69,7 @@ def fetch_all_closed() -> list[tuple[str, dict]]:
     fields = ",".join(
         [
             "sys_id", "number", "short_description", "description", "u_issue_description",
-            "u_resoluton_notes", "close_notes", "u_resolution_code", "close_code",
+            "u_resolution_notes", "u_resoluton_notes", "close_notes", "u_resolution_code", "close_code",
             "work_notes", "category", "subcategory", "type", "contact_type",
             "assigned_to", "state", "incident_state", "sys_updated_on",
         ]
