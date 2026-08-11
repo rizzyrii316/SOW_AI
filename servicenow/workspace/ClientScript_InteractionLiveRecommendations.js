@@ -55,6 +55,15 @@ InteractionRecommendationController.prototype.fetchRecommendations = function (i
 };
 
 InteractionRecommendationController.prototype.renderCard = function (data) {
+    if (data.error) {
+        this.g_form.clearMessages();
+        this.g_form.addErrorMessage("AI recommendation error: " + (data.message || "Unknown error"));
+        if (data.detail) {
+            console.error("AI recommendation API detail", data.detail);
+        }
+        return;
+    }
+
     // Uses Workspace scratchpad area via info message as fallback.
     // Replace with a UI Builder custom component for richer UX.
     var lines = [];

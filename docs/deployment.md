@@ -7,6 +7,10 @@
 - Create system properties:
   - `x_company.ai_reco.endpoint`
   - `x_company.ai_reco.api_key`
+- For local ngrok testing, set `x_company.ai_reco.endpoint` to the public URL only, for example:
+```text
+https://implosion-repossess-populate.ngrok-free.dev
+```
 - Import Script Includes from:
   - `servicenow/server/ScriptInclude_SOWAIRecommendationAPI.js`
   - `servicenow/server/ScriptInclude_SOWAIRecoAjax.js`
@@ -16,6 +20,10 @@
 ## 2. Backend deploy
 - Install dependencies in `backend/`.
 - Configure `.env`.
+- Verify ServiceNow REST credentials:
+```powershell
+python .\scripts\check_servicenow_auth.py
+```
 - Choose a real LLM provider:
 ```env
 LLM_PROVIDER=ollama
